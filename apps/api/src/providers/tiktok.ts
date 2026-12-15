@@ -1,13 +1,34 @@
 import type { AppConfig } from '../config';
 import { httpRequest, ProviderError, sleep } from '../lib/http';
-import { secondsFromNow, type ConnectedAccountInfo, type PlatformAppCredentials, type PublishInput, type PublishResult, type SocialProvider, type TokenSet } from './types';
+import { secondsFromNow, type ConnectedAccountInfo, type PlatformAppCredentials, type PublishInput, type PublishMedia, type PublishResult, type SocialProvider, type TokenSet } from './types';
 
 const API = 'https://open.tiktokapis.com/v2';
+
+const MB = 1024 * 1024;
+/** TikTok parça sınırları: tek parça en çok 64 MB; çok parçalıda son parça 128 MB'a kadar olabilir. */
+const MAX_CHUNK = 64 * MB;
+
+/**
+ * FILE_UPLOAD için dosyayı parçalara böler.
+ * - 64 MB ve altı: tek parça
+ * - Üstü: 64 MB'lık parçalar; parça sayısı = floor(boyut / 64 MB), son parça kalanı da alır
+ */
+export function planChunks(size: number): { chunkSize: number; ranges: { start: number; end: number }[] } {
+  if (!Number.isFinite(size) || size <= 0) throw new Error('Video boyutu geçersiz');
+  if (size <= MAX_CHUNK) return { chunkSize: size, ranges: [{ start: 0, end: size - 1 }] };
+  const count = Math.floor(size / MAX_CHUNK);
+  const ranges = Array.from({ length: count }, (_, i) => ({
+    start: i * MAX_CHUNK,
+    end: i === count - 1 ? size - 1 : (i + 1) * MAX_CHUNK - 1,
+  }));
+  return { chunkSize: MAX_CHUNK, ranges };
+}
 
 /**
  * TikTok Login Kit + Content Posting API (Direct Post).
  * NOT: Denetimden (audit) geçmemiş uygulamaların gönderileri yalnızca gizli (SELF_ONLY) yayınlanır.
- * Medya PULL_FROM_URL ile çekilir; medya alan adı TikTok geliştirici panelinde doğrulanmış olmalı.
+ * Video, FILE_UPLOAD ile doğrudan yüklenir (alan adı doğrulaması gerekmez).
+ * Fotoğraf gönderileri yalnızca PULL_FROM_URL destekler; medya alan adı TikTok geliştirici panelinde doğrulanmış olmalı.
  */
 export class TikTokProvider implements SocialProvider {
   readonly platform = 'TIKTOK' as const;
@@ -103,6 +124,23 @@ export class TikTokProvider implements SocialProvider {
     return res.data.data ?? {};
   }
 
+  /** Videoyu Content-Range başlığıyla parça parça PUT eder (TikTok FILE_UPLOAD). */
+  private async uploadVideo(uploadUrl: string, video: PublishMedia): Promise<void> {
+    const bytes = await video.read();
+    const { ranges } = planChunks(bytes.length);
+    for (const r of ranges) {
+      await httpRequest(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'content-type': video.mime,
+          'content-range': `bytes ${r.start}-${r.end}/${bytes.length}`,
+        },
+        body: new Uint8Array(bytes.subarray(r.start, r.end + 1)),
+        timeoutMs: 5 * 60_000,
+      });
+    }
+  }
+
   async publish(input: PublishInput): Promise<PublishResult> {
     const at = input.accessToken;
     const o = input.options;
@@ -111,6 +149,8 @@ export class TikTokProvider implements SocialProvider {
     if (!o.privacyLevel) {
       throw new ProviderError('TikTok görünürlük seçimi eksik', { retryable: false, code: 'tiktok_privacy_required' });
     }
+
+    const video = input.media.find((m) => m.mime.startsWith('video/'));
 
     if (!state.publishId) {
       const creator = await this.call('/post/publish/creator_info/query/', at, {});
@@ -122,7 +162,6 @@ export class TikTokProvider implements SocialProvider {
         );
       }
 
-      const video = input.media.find((m) => m.mime.startsWith('video/'));
       const common = {
         privacy_level: o.privacyLevel,
         disable_comment: Boolean(o.disableComment),
@@ -131,6 +170,8 @@ export class TikTokProvider implements SocialProvider {
       };
       let data: any;
       if (video) {
+        const size = (await video.read()).length;
+        const { chunkSize, ranges } = planChunks(size);
         data = await this.call('/post/publish/video/init/', at, {
           post_info: {
             ...common,
@@ -138,8 +179,13 @@ export class TikTokProvider implements SocialProvider {
             disable_duet: Boolean(o.disableDuet),
             disable_stitch: Boolean(o.disableStitch),
           },
-          source_info: { source: 'PULL_FROM_URL', video_url: video.url },
+          source_info: { source: 'FILE_UPLOAD', video_size: size, chunk_size: chunkSize, total_chunk_count: ranges.length },
         });
+        if (!data.upload_url) {
+          throw new ProviderError('TikTok yükleme adresi dönmedi', { retryable: false, code: 'tiktok_no_upload_url', body: data });
+        }
+        state.uploadUrl = data.upload_url;
+        state.uploadDone = false;
       } else {
         const firstLine = input.text.split('\n')[0] ?? '';
         data = await this.call('/post/publish/content/init/', at, {
@@ -154,6 +200,13 @@ export class TikTokProvider implements SocialProvider {
         });
       }
       state.publishId = data.publish_id;
+      await input.saveState(state);
+    }
+
+    // Video baytlarını yükle; yeniden denemede yalnızca tamamlanmamışsa tekrarlanır
+    if (video && state.uploadUrl && !state.uploadDone) {
+      await this.uploadVideo(state.uploadUrl, video);
+      state.uploadDone = true;
       await input.saveState(state);
     }
 
