@@ -9,3 +9,6 @@ deploy/backups
 .env.bak*
 .vercel
 .env.local
+# Ortama özel env dosyaları (ör. .env.r2); örnek dosya hariç
+.env.*
+!.env.example
