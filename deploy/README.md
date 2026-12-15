@@ -61,6 +61,27 @@ Panelde **Ayarlar → Platform uygulamaları** sayfası her platform için yönl
 
 Ardından App ID / Secret bilgilerini panele girin ve **Hesaplar** sayfasından hesapları bağlayın.
 
+## 5. Test ortamı: demo ve normal mod bir arada
+
+Aynı sunucuda iki kullanım birlikte çalışır. `./setup-env.sh` çalışırken iki soruya da **e** deyin
+(ya da `.env` içinde `DEMO_MODE=true` ve `ALLOW_REGISTRATION=true` yapın):
+
+- **Demo:** Giriş ekranındaki **Demoyu dene** örnek verili, geçici (`DEMO_TTL_HOURS`) bir çalışma alanı açar.
+  Demo hesapları gerçek platformlara yayın yapmaz.
+- **Normal:** Ziyaretçi kayıt olur, **Ayarlar → Platform uygulamaları**'na kendi Meta / TikTok / LinkedIn
+  uygulama bilgilerini girer ve kendi hesaplarını bağlar.
+
+`PLATFORM_APPS_FROM_ENV=false` kalmalı; yoksa herkes sizin uygulamanız üzerinden bağlanır.
+Kullanıcıların kendi platform uygulamalarına sizin yönlendirme adresinizi (`https://app.alanadiniz.com/v1/oauth/callback/<platform>`) eklemesi gerekir.
+
+**Gelen kutusu webhook'u (Instagram):** Meta uygulamasında Webhooks → Instagram altında
+Callback URL `https://app.alanadiniz.com/v1/webhooks/instagram`, Verify token `.env` içindeki
+`WEBHOOK_VERIFY_TOKEN`; `comments` ve `messages` alanlarına abone olun. Webhook olmasa da gelen kutusu
+5 dakikada bir güncellenir. Geliştirme modundaki Meta uygulamaları olayları yalnızca rolü olan hesaplara gönderir.
+
+**Hız sınırı ve kötüye kullanım:** Açık kayıt herkese açık bir sunucuda spam çekebilir. Yalnızca davetle
+çalışmak isterseniz `ALLOW_REGISTRATION=false` yapın.
+
 ## Günlük işler
 
 | İş | Komut (`deploy/` içinde) |
