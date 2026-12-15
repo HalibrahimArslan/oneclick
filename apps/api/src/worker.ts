@@ -33,6 +33,12 @@ async function main() {
         if (r.newMessages || r.failed) log(`gelen kutusu: ${r.newMessages} yeni yorum${r.failed ? `, ${r.failed} hesapta hata` : ''}`);
         return r;
       }
+      if (job.name === 'inbox-sync-account') {
+        // Webhook ipucu: tek hesabın gelen kutusunu hemen eşitle
+        const r = await c.inbox.syncAccountById((job.data as { accountId: string }).accountId);
+        if (r?.newMessages) log(`webhook: ${r.newMessages} yeni mesaj`);
+        return r;
+      }
       if (job.name === 'metrics') {
         const r = await c.metrics.refreshDue();
         if (r.checked) log(`istatistik: ${r.updated}/${r.checked} güncellendi${r.failed ? `, ${r.failed} hata` : ''}`);

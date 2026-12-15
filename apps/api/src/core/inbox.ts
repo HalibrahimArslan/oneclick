@@ -73,6 +73,16 @@ export class InboxService {
     return { accounts: accounts.length, threads, newMessages, failed };
   }
 
+  /** Webhook ipucuyla tek hesabı eşitler; uygun değilse (demo, pasif, izinsiz) null döner. */
+  async syncAccountById(accountId: string) {
+    const a = await this.prisma.socialAccount.findFirst({
+      where: { id: accountId, platform: 'INSTAGRAM', status: 'ACTIVE' },
+      include: { credential: { select: { scopes: true } } },
+    });
+    if (!a || isDemo(a) || (!canReadComments(a) && !canReadMessages(a))) return null;
+    return this.syncAccount(a);
+  }
+
   async syncAccount(a: AccountWithScopes) {
     const accessToken = await this.credentials.getAccessToken(a);
     const comments = canReadComments(a) ? await this.syncComments(a, accessToken) : { threads: 0, newMessages: 0 };

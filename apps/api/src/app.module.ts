@@ -14,6 +14,7 @@ import { InboxController } from './modules/inbox.controller';
 import { PostsController } from './modules/posts.controller';
 import { ReportsController } from './modules/reports.controller';
 import { InvitesController, TeamController } from './modules/team.controller';
+import { WebhooksController } from './modules/webhooks.controller';
 import { WorkspacesController } from './modules/workspaces.controller';
 
 @Controller()
@@ -52,6 +53,7 @@ const statics = [
     InboxController,
     AccountsController,
     OAuthController,
+    WebhooksController,
     MediaController,
     PostsController,
   ],

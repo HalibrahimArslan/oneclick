@@ -7,7 +7,8 @@ import { loadConfig } from './config';
 
 async function bootstrap() {
   const cfg = loadConfig();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: false });
+  // rawBody: webhook imzası (X-Hub-Signature-256) ham gövde üzerinden doğrulanır
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: false, rawBody: true });
   // Caddy/nginx arkasında gerçek istemci IP'si (demo hız sınırı vb.) için
   if (cfg.TRUST_PROXY) app.set('trust proxy', 1);
   // /media ve panel dosyaları ServeStaticModule ile, önek dışında sunulur

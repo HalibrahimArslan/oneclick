@@ -56,6 +56,10 @@ const envSchema = z.object({
   LINKEDIN_CLIENT_SECRET: z.string().optional(),
   LINKEDIN_ORGANIZATIONS_ENABLED: bool,
   LINKEDIN_API_VERSION: z.string().default('202608'),
+
+  // Meta webhook doğrulama jetonu (Meta uygulamasındaki "Verify token" ile aynı olmalı).
+  // Boşsa webhook uç noktası hiçbir doğrulama çağrısını kabul etmez.
+  WEBHOOK_VERIFY_TOKEN: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

@@ -60,6 +60,21 @@ export class PlatformAppService {
     return null;
   }
 
+  /**
+   * Webhook imza doğrulaması için bir platformdaki tüm uygulama secret'ları.
+   * Olay hangi çalışma alanına ait olduğu imza doğrulanmadan bilinemediği için
+   * panelde kayıtlı tüm uygulamalar (ve izin verilmişse .env) aday sayılır.
+   */
+  async webhookSecrets(platform: Platform): Promise<string[]> {
+    const rows = await this.prisma.platformApp.findMany({ where: { platform } });
+    const secrets = rows.map((r) => this.cipher.decrypt(r.clientSecretEnc));
+    if (this.cfg.PLATFORM_APPS_FROM_ENV) {
+      const env = this.envApp(platform);
+      if (env) secrets.push(env.clientSecret);
+    }
+    return [...new Set(secrets)];
+  }
+
   /** Composer ve hesap ekranı için: hangi platformlar bağlanabilir */
   async configured(workspaceId: string) {
     const rows = await this.prisma.platformApp.findMany({ where: { workspaceId }, select: { platform: true } });
