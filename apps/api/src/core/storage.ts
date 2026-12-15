@@ -51,6 +51,10 @@ class S3Storage implements Storage {
       region: cfg.S3_REGION,
       endpoint: cfg.S3_ENDPOINT || undefined,
       forcePathStyle: cfg.S3_FORCE_PATH_STYLE,
+      // Yeni SDK sürümleri varsayılan olarak CRC32 başlığı ekler; Cloudflare R2 ve bazı S3
+      // uyumlu servisler bunu reddedebilir. Yalnızca gerektiğinde hesapla.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials:
         cfg.S3_ACCESS_KEY_ID && cfg.S3_SECRET_ACCESS_KEY
           ? { accessKeyId: cfg.S3_ACCESS_KEY_ID, secretAccessKey: cfg.S3_SECRET_ACCESS_KEY }
